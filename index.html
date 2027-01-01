@@ -46,6 +46,20 @@
       50% { background-position: 100% 50%; }
       100% { background-position: 0% 50%; }
     }
+    /* Reactive Generating Aura */
+    #genAura {
+      position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
+      transition: opacity 0.4s ease;
+      box-shadow: inset 0 0 85px 12px var(--accent);
+      animation: genPulse 2.2s ease-in-out infinite;
+    }
+    body.generating #genAura { opacity: 0.55; }
+    body.generating header { border-bottom-color: var(--accent); }
+    @keyframes genPulse {
+      0%, 100% { opacity: 0.25; }
+      50% { opacity: 0.62; }
+    }
+
     #bgDimmer {
       position: fixed; inset: 0; z-index: 1;
       background: rgba(5, 8, 15, var(--bg-dim)); pointer-events: none;
@@ -57,6 +71,7 @@
       background: var(--surface); backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
       padding: 8px 10px; display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+      transition: border-color 0.3s ease;
     }
     #chatTitleDisplay {
       flex: 1; min-width: 0; font-size: 14px; font-weight: 700;
@@ -119,16 +134,14 @@
       display: block; margin-bottom: 6px;
     }
     .msg-actions {
-      display: flex; gap: 10px; margin-top: 6px; font-size: 11px; color: var(--muted);
-      flex-wrap: wrap;
+      display: flex; gap: 10px; margin-top: 6px; font-size: 11px; color: var(--muted); flex-wrap: wrap;
     }
     .msg-actions button {
-      background: none; border: none; color: inherit; cursor: pointer;
-      padding: 2px 3px; font-family: inherit;
+      background: none; border: none; color: inherit; cursor: pointer; padding: 2px 3px; font-family: inherit;
     }
     .msg-actions button:hover { color: var(--accent); }
 
-    /* Attachment Preview Bar */
+    /* Attachment Preview */
     #attachPreview {
       display: none; padding: 6px 10px; background: var(--surface);
       border-top: 1px solid var(--border); align-items: center; gap: 8px; font-size: 12px;
@@ -137,7 +150,7 @@
     #attachPreview img { height: 34px; width: 34px; object-fit: cover; border-radius: 6px; }
     #attachName { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--accent); }
 
-    /* Footer Input Bar */
+    /* Footer */
     footer {
       background: var(--surface); backdrop-filter: blur(10px);
       border-top: 1px solid var(--border);
@@ -162,31 +175,32 @@
     }
     #modelModalOverlay.open { display: flex; }
     #modelModal {
-      width: 100%; max-width: 540px; height: 82dvh;
+      width: 100%; max-width: 540px; height: 84dvh;
       background: #0f172a; border-top: 1px solid var(--border);
       border-radius: 16px 16px 0 0; display: flex; flex-direction: column; overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-    .modal-head {
-      padding: 12px 14px 8px; display: flex; gap: 8px; align-items: center;
-    }
+    .modal-head { padding: 12px 14px 8px; display: flex; gap: 8px; align-items: center; }
     #modelSearch {
       flex: 1; min-width: 0; background: #0b0f19; color: var(--text);
       border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; font-size: 14px;
     }
-    #filterPills {
-      display: flex; gap: 6px; padding: 0 14px 10px; overflow-x: auto;
+    .filter-row {
+      display: flex; gap: 6px; padding: 0 14px 8px; align-items: center;
       border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    #filterPills { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; }
+    #sortSelect {
+      background: #151c2c; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 5px 6px; font-size: 11px; flex-shrink: 0;
     }
     .pill {
       background: #151c2c; color: var(--muted); border: 1px solid var(--border);
-      border-radius: 999px; padding: 5px 11px; font-size: 11px; font-weight: 600;
+      border-radius: 999px; padding: 5px 10px; font-size: 11px; font-weight: 600;
       cursor: pointer; white-space: nowrap; flex-shrink: 0;
     }
     .pill.active { background: var(--accent); color: #0b0f19; border-color: var(--accent); }
-    #modelList {
-      flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
-    }
+    #modelList { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
     .model-group-label {
       font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
       color: var(--accent); margin: 6px 0 2px; font-weight: 700;
@@ -261,6 +275,7 @@
   <div id="bgGradient"></div>
   <canvas id="bgCanvas"></canvas>
   <div id="bgDimmer"></div>
+  <div id="genAura"></div>
 
   <header>
     <div id="chatTitleDisplay">Default Campaign</div>
@@ -269,7 +284,7 @@
   </header>
 
   <div id="modelBar">
-    <button id="modelTriggerBtn" title="Tap to search or filter models">
+    <button id="modelTriggerBtn" title="Tap to search, filter, or sort models">
       <span id="modelTriggerLabel">Loading model...</span>
       <span>⌕</span>
     </button>
@@ -297,20 +312,27 @@
     <button id="sendBtn">Send</button>
   </footer>
 
-  <!-- Searchable & Filterable Model Modal -->
+  <!-- Search, Filter & Sort Model Modal -->
   <div id="modelModalOverlay">
     <div id="modelModal">
       <div class="modal-head">
         <input type="text" id="modelSearch" placeholder="Search models (grok, gemini, dolphin)..." />
         <button class="icon-btn" id="closeModelModalBtn">✕</button>
       </div>
-      <div id="filterPills">
-        <button class="pill active" data-filter="all">All</button>
-        <button class="pill" data-filter="favs">★ Favorites</button>
-        <button class="pill" data-filter="cheap">Cheapest</button>
-        <button class="pill" data-filter="large">128k+ Context</button>
-        <button class="pill" data-filter="vision">Vision</button>
-        <button class="pill" data-filter="free">Free</button>
+      <div class="filter-row">
+        <div id="filterPills">
+          <button class="pill active" data-filter="all">All</button>
+          <button class="pill" data-filter="favs">★ Favs</button>
+          <button class="pill" data-filter="large">128k+</button>
+          <button class="pill" data-filter="vision">Vision</button>
+          <button class="pill" data-filter="free">Free</button>
+        </div>
+        <select id="sortSelect" title="Sort models">
+          <option value="alpha">A → Z</option>
+          <option value="priceAsc">Price ↑</option>
+          <option value="priceDesc">Price ↓</option>
+          <option value="ctxDesc">Context ↓</option>
+        </select>
       </div>
       <div id="modelList"></div>
     </div>
@@ -362,10 +384,15 @@
         <label>Preset Theme & Aesthetic (per chat)</label>
         <select id="themePreset" class="panel-sel">
           <option value="midnight">Midnight Slate (Clean Sans)</option>
+          <option value="n7">Mass Effect / N7 Tactical (Slate & Orange)</option>
+          <option value="orbital">Deep Space / Orbital (Obsidian & Ice)</option>
           <option value="cyberpunk">Cyberpunk Neon (Tech Mono)</option>
+          <option value="synthwave">Synthwave 84 (Indigo & Magenta)</option>
           <option value="crimson">Crimson Noir (Sharp Serif)</option>
+          <option value="gothic">Gothic Parchment (Sepia & Brass)</option>
           <option value="forest">Emerald Vale (Classic Serif)</option>
           <option value="amber">Warm Amber / Tavern (Storybook Serif)</option>
+          <option value="oled">OLED Pure Black (Battery Saver)</option>
         </select>
       </div>
       <div>
@@ -373,9 +400,12 @@
         <select id="bgMode" class="panel-sel">
           <option value="static">Static Image / Solid Color</option>
           <option value="gradient">Ambient Shifting Gradient</option>
+          <option value="nebula">Deep Space Nebula</option>
           <option value="stars">Starfield Drift</option>
           <option value="embers">Floating Embers</option>
+          <option value="grid">Cyber City Grid</option>
           <option value="rain">Cyber Rain</option>
+          <option value="matrix">Netrunner Data Rain</option>
         </select>
       </div>
       <div>
@@ -412,9 +442,26 @@
         <input type="checkbox" id="suppressReasoning" checked />
       </div>
       <button class="btn" id="fetchModelsBtn">Refresh Live Models & Metadata</button>
+      <hr style="border:none; border-top:1px solid var(--border); margin:4px 0;" />
       <div>
-        <label>Read-Aloud Voice (TTS)</label>
+        <label>Read-Aloud Voice (English filtered by default)</label>
         <select id="ttsVoiceSelect" class="panel-sel"></select>
+        <div class="toggle-row" style="margin-top:6px; font-size:12px;">
+          <span>Show all device locales</span>
+          <input type="checkbox" id="showAllVoices" />
+        </div>
+      </div>
+      <div>
+        <label>Voice Speed (<span id="ttsRateVal">1.0</span>x)</label>
+        <input type="range" id="ttsRateSlider" min="0.7" max="1.6" step="0.05" value="1.0" />
+      </div>
+      <div>
+        <label>Voice Pitch (<span id="ttsPitchVal">1.0</span>)</label>
+        <input type="range" id="ttsPitchSlider" min="0.7" max="1.3" step="0.05" value="1.0" />
+      </div>
+      <div>
+        <label>Optional OpenAI Neural TTS Key (sk-... for realistic voices)</label>
+        <input type="password" id="openaiTtsKey" placeholder="Leave blank to use free device voices" />
       </div>
       <hr style="border:none; border-top:1px solid var(--border); margin:4px 0;" />
       <div>
@@ -450,10 +497,15 @@ const DEFAULT_MODELS = [
 
 const THEMES = {
   midnight: { bg: "#0b0f19", surface: "rgba(15,23,42,0.92)", surface2: "#1e293b", border: "#283548", accent: "#38bdf8", userBubble: "#1d4ed8", aiBubble: "rgba(21,28,44,0.92)", font: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
+  n7: { bg: "#0d1117", surface: "rgba(18,22,28,0.94)", surface2: "#222933", border: "#3b4654", accent: "#f97316", userBubble: "#0c4a6e", aiBubble: "rgba(20,25,33,0.94)", font: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
+  orbital: { bg: "#05070b", surface: "rgba(10,14,22,0.94)", surface2: "#141c2b", border: "#243044", accent: "#93c5fd", userBubble: "#1e3a8a", aiBubble: "rgba(12,18,28,0.92)", font: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
   cyberpunk: { bg: "#090412", surface: "rgba(20,8,36,0.94)", surface2: "#24113d", border: "#6d28d9", accent: "#f43f5e", userBubble: "#7e22ce", aiBubble: "rgba(22,10,42,0.92)", font: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' },
+  synthwave: { bg: "#120726", surface: "rgba(28,12,56,0.92)", surface2: "#341566", border: "#a21caf", accent: "#22d3ee", userBubble: "#be185d", aiBubble: "rgba(30,14,58,0.92)", font: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
   crimson: { bg: "#120507", surface: "rgba(32,10,14,0.94)", surface2: "#3b1219", border: "#7f1d1d", accent: "#fb7185", userBubble: "#9f1239", aiBubble: "rgba(36,12,16,0.92)", font: 'Georgia, "Times New Roman", serif' },
+  gothic: { bg: "#14100b", surface: "rgba(30,24,16,0.94)", surface2: "#3d3020", border: "#785a32", accent: "#d4af37", userBubble: "#5c4020", aiBubble: "rgba(34,27,18,0.94)", font: 'Georgia, "Book Antiqua", Palatino, serif' },
   forest: { bg: "#05140d", surface: "rgba(8,32,22,0.94)", surface2: "#0f3d29", border: "#065f46", accent: "#34d399", userBubble: "#047857", aiBubble: "rgba(10,36,25,0.92)", font: 'Palatino, "Palatino Linotype", Georgia, serif' },
-  amber: { bg: "#171006", surface: "rgba(38,26,12,0.94)", surface2: "#473016", border: "#92400e", accent: "#f59e0b", userBubble: "#b45309", aiBubble: "rgba(42,29,14,0.92)", font: 'Georgia, "Book Antiqua", Palatino, serif' }
+  amber: { bg: "#171006", surface: "rgba(38,26,12,0.94)", surface2: "#473016", border: "#92400e", accent: "#f59e0b", userBubble: "#b45309", aiBubble: "rgba(42,29,14,0.92)", font: 'Georgia, "Book Antiqua", Palatino, serif' },
+  oled: { bg: "#000000", surface: "rgba(8,8,8,0.96)", surface2: "#141414", border: "#262626", accent: "#e5e7eb", userBubble: "#262626", aiBubble: "rgba(10,10,10,0.96)", font: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }
 };
 
 function makeChat(title = "New Campaign", greeting = "") {
@@ -467,31 +519,36 @@ function makeChat(title = "New Campaign", greeting = "") {
   };
 }
 
-let raw = localStorage.getItem("chronicle_state_v4") || localStorage.getItem("chronicle_state_v3") || localStorage.getItem("chronicle_state_v2");
+let raw = localStorage.getItem("chronicle_state_v5") || localStorage.getItem("chronicle_state_v4") || localStorage.getItem("chronicle_state_v3") || localStorage.getItem("chronicle_state_v2");
 let state = raw ? JSON.parse(raw) : {
-  apiKey: "", models: DEFAULT_MODELS, modelMeta: {}, favorites: [DEFAULT_MODELS[0]],
+  apiKey: "", openaiTtsKey: "", models: DEFAULT_MODELS, modelMeta: {}, favorites: [DEFAULT_MODELS[0]],
   suppressReasoning: true, hideModelBar: false, globalProfile: "", defaultGreeting: "",
-  ttsVoice: "", docs: [], chats: [makeChat("Default Campaign")], activeChatId: null
+  ttsVoice: "", ttsRate: 1.0, ttsPitch: 1.0, showAllVoices: false,
+  docs: [], chats: [makeChat("Default Campaign")], activeChatId: null
 };
 if (!state.modelMeta) state.modelMeta = {};
 if (!state.favorites) state.favorites = [DEFAULT_MODELS[0]];
 if (state.globalProfile === undefined) state.globalProfile = "";
 if (state.defaultGreeting === undefined) state.defaultGreeting = "";
 if (state.ttsVoice === undefined) state.ttsVoice = "";
+if (state.ttsRate === undefined) state.ttsRate = 1.0;
+if (state.ttsPitch === undefined) state.ttsPitch = 1.0;
+if (state.openaiTtsKey === undefined) state.openaiTtsKey = "";
 if (!state.activeChatId && state.chats.length) state.activeChatId = state.chats[0].id;
 
 let pendingAttachment = null;
 let currentFilter = "all";
+let currentSort = "alpha";
 let animId = null;
 
 const el = id => document.getElementById(id);
 const save = () => {
-  try { localStorage.setItem("chronicle_state_v4", JSON.stringify(state)); }
+  try { localStorage.setItem("chronicle_state_v5", JSON.stringify(state)); }
   catch { el("status").textContent = "Storage full (try smaller bg image)"; }
 };
 const activeChat = () => state.chats.find(c => c.id === state.activeChatId) || state.chats[0];
 
-// Dynamic Background Engine
+// Enhanced Low-Battery Dynamic Background Engine
 function startCanvasFX(mode) {
   if (animId) cancelAnimationFrame(animId);
   const canvas = el("bgCanvas");
@@ -500,40 +557,77 @@ function startCanvasFX(mode) {
   grad.style.display = "none";
 
   if (mode === "gradient") { grad.style.display = "block"; return; }
-  if (!["stars", "embers", "rain"].includes(mode)) return;
+  if (!["stars", "embers", "rain", "nebula", "grid", "matrix"].includes(mode)) return;
 
   canvas.style.display = "block";
   const ctx = canvas.getContext("2d");
   const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
-  resize();
-  window.onresize = resize;
+  resize(); window.onresize = resize;
 
-  const count = mode === "rain" ? 70 : 45;
+  let t = 0;
+  const count = mode === "rain" ? 70 : mode === "matrix" ? 36 : 45;
   const parts = Array.from({ length: count }, () => ({
     x: Math.random() * canvas.width,
     y: Math.random() * canvas.height,
     r: mode === "stars" ? Math.random() * 1.6 + 0.5 : Math.random() * 2.5 + 1,
-    vy: mode === "rain" ? Math.random() * 6 + 5 : mode === "embers" ? -(Math.random() * 1.2 + 0.4) : Math.random() * 0.25 + 0.08,
+    vy: mode === "rain" ? Math.random() * 6 + 5 : mode === "embers" ? -(Math.random() * 1.2 + 0.4) : mode === "matrix" ? Math.random() * 2.2 + 1.2 : Math.random() * 0.25 + 0.08,
     vx: mode === "embers" ? (Math.random() - 0.5) * 0.6 : 0,
-    a: Math.random() * 0.6 + 0.25
+    a: Math.random() * 0.55 + 0.25,
+    ch: String.fromCharCode(0x30A0 + Math.floor(Math.random() * 96))
   }));
 
   function loop() {
+    t += 0.012;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (const p of parts) {
-      p.x += p.vx; p.y += p.vy;
-      if (p.y > canvas.height + 10) { p.y = -10; p.x = Math.random() * canvas.width; }
-      if (p.y < -10) { p.y = canvas.height + 10; p.x = Math.random() * canvas.width; }
-      if (mode === "rain") {
-        ctx.strokeStyle = `rgba(56, 189, 248, ${p.a * 0.55})`;
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y + 14); ctx.stroke();
-      } else if (mode === "embers") {
-        ctx.fillStyle = `rgba(251, 146, 60, ${p.a})`;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-      } else {
-        ctx.fillStyle = `rgba(241, 245, 249, ${p.a})`;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+
+    if (mode === "nebula") {
+      for (let i = 0; i < 3; i++) {
+        const cx = canvas.width * (0.3 + 0.2 * i) + Math.sin(t + i * 2) * 55;
+        const cy = canvas.height * (0.35 + 0.15 * i) + Math.cos(t * 0.8 + i) * 45;
+        const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 240);
+        g.addColorStop(0, i % 2 === 0 ? "rgba(56,189,248,0.16)" : "rgba(168,85,247,0.15)");
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      parts.forEach(p => {
+        ctx.fillStyle = `rgba(241,245,249,${p.a * 0.7})`;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.7, 0, Math.PI * 2); ctx.fill();
+      });
+    } else if (mode === "grid") {
+      const horizon = canvas.height * 0.42;
+      ctx.strokeStyle = "rgba(56,189,248,0.18)";
+      ctx.lineWidth = 1;
+      for (let i = -8; i <= 8; i++) {
+        ctx.beginPath();
+        ctx.moveTo(canvas.width / 2 + i * 22, horizon);
+        ctx.lineTo(canvas.width / 2 + i * 130, canvas.height);
+        ctx.stroke();
+      }
+      const offset = (t * 45) % 40;
+      for (let y = horizon; y < canvas.height; y += 36) {
+        const yy = y + (offset * ((y - horizon) / canvas.height));
+        ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(canvas.width, yy); ctx.stroke();
+      }
+    } else {
+      for (const p of parts) {
+        p.x += p.vx; p.y += p.vy;
+        if (p.y > canvas.height + 14) { p.y = -10; p.x = Math.random() * canvas.width; }
+        if (p.y < -14) { p.y = canvas.height + 10; p.x = Math.random() * canvas.width; }
+        if (mode === "rain") {
+          ctx.strokeStyle = `rgba(56,189,248,${p.a * 0.5})`;
+          ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y + 14); ctx.stroke();
+        } else if (mode === "matrix") {
+          ctx.fillStyle = `rgba(52,211,153,${p.a * 0.55})`;
+          ctx.font = "12px monospace"; ctx.fillText(p.ch, p.x, p.y);
+          if (Math.random() < 0.04) p.ch = String.fromCharCode(0x30A0 + Math.floor(Math.random() * 96));
+        } else if (mode === "embers") {
+          ctx.fillStyle = `rgba(251,146,60,${p.a})`;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.fillStyle = `rgba(241,245,249,${p.a})`;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        }
       }
     }
     animId = requestAnimationFrame(loop);
@@ -577,8 +671,7 @@ function updateContextMeter() {
   state.docs.filter(d => d.active).forEach(d => chars += d.content.length);
   c.messages.forEach(m => chars += (m.content || "").length);
   const estTok = Math.round(chars / 4);
-  const meta = state.modelMeta[c.model];
-  const maxCtx = meta?.context_length || 32768;
+  const maxCtx = state.modelMeta[c.model]?.context_length || 32768;
   const pct = Math.min(100, Math.round((estTok / maxCtx) * 100));
   el("ctxFill").style.width = `${pct}%`;
   el("ctxFill").style.background = pct >= 90 ? "#ef4444" : pct >= 70 ? "#f59e0b" : "var(--accent)";
@@ -590,6 +683,13 @@ function updateModelTrigger() {
   const m = activeChat().model || DEFAULT_MODELS[0];
   el("modelTriggerLabel").textContent = (state.favorites.includes(m) ? "★ " : "") + m;
   updateContextMeter();
+}
+
+function formatPriceLabel(meta) {
+  if (!meta) return "";
+  if (meta.promptCost < 0) return "Dynamic / Router";
+  if (meta.promptCost === 0) return "Free";
+  return `$${(meta.promptCost * 1e6).toFixed(2)}/1M in`;
 }
 
 function renderModelModal(filterText = "") {
@@ -604,9 +704,17 @@ function renderModelModal(filterText = "") {
   if (currentFilter === "large") all = all.filter(m => (state.modelMeta[m]?.context_length || 0) >= 128000);
   if (currentFilter === "vision") all = all.filter(m => state.modelMeta[m]?.vision);
   if (currentFilter === "free") all = all.filter(m => state.modelMeta[m] && state.modelMeta[m].promptCost === 0);
-  if (currentFilter === "cheap") {
-    all.sort((a, b) => (state.modelMeta[a]?.promptCost ?? 999) - (state.modelMeta[b]?.promptCost ?? 999));
-  }
+
+  // Apply sorting (dynamic/router -1 prices always go to bottom on price sorts)
+  const priceVal = (m, fallback) => {
+    const p = state.modelMeta[m]?.promptCost;
+    if (p === undefined || p < 0) return fallback;
+    return p;
+  };
+  if (currentSort === "priceAsc") all.sort((a, b) => priceVal(a, 9e9) - priceVal(b, 9e9));
+  else if (currentSort === "priceDesc") all.sort((a, b) => priceVal(b, -1) - priceVal(a, -1));
+  else if (currentSort === "ctxDesc") all.sort((a, b) => (state.modelMeta[b]?.context_length || 0) - (state.modelMeta[a]?.context_length || 0));
+  else all.sort((a, b) => a.localeCompare(b));
 
   const favs = all.filter(m => state.favorites.includes(m));
   const rest = currentFilter === "favs" ? [] : all.filter(m => !state.favorites.includes(m));
@@ -616,7 +724,7 @@ function renderModelModal(filterText = "") {
     const lbl = document.createElement("div");
     lbl.className = "model-group-label"; lbl.textContent = label;
     list.appendChild(lbl);
-    items.slice(0, 150).forEach(m => {
+    items.slice(0, 180).forEach(m => {
       const meta = state.modelMeta[m];
       const row = document.createElement("div");
       row.className = "model-item" + (m === cur ? " selected" : "");
@@ -633,8 +741,7 @@ function renderModelModal(filterText = "") {
         const sub = document.createElement("div");
         sub.className = "model-item-meta";
         const ctxStr = meta.context_length ? `${Math.round(meta.context_length / 1000)}k ctx` : "";
-        const priceStr = meta.promptCost === 0 ? "Free" : `$${(meta.promptCost * 1e6).toFixed(2)}/1M in`;
-        sub.textContent = [ctxStr, priceStr, meta.vision ? "Vision" : ""].filter(Boolean).join(" • ");
+        sub.textContent = [ctxStr, formatPriceLabel(meta), meta.vision ? "Vision" : ""].filter(Boolean).join(" • ");
         main.appendChild(sub);
       }
       const star = document.createElement("button");
@@ -652,17 +759,19 @@ function renderModelModal(filterText = "") {
   };
 
   appendGroup("Pinned Favorites", favs);
-  appendGroup(currentFilter === "cheap" ? "Sorted by Lowest Cost" : "Models", rest);
+  appendGroup("Models", rest);
   if (!all.length) list.innerHTML = `<div style="font-size:13px;color:var(--muted);padding:12px;">No matches. Try Refresh Live Models in API / You tab.</div>`;
 }
 
-// TTS Read Aloud
+// TTS Read Aloud (English filtered + optional OpenAI Neural TTS)
 function populateVoices() {
   if (!("speechSynthesis" in window)) return;
   const sel = el("ttsVoiceSelect");
-  const voices = speechSynthesis.getVoices();
+  const all = speechSynthesis.getVoices();
+  const filtered = state.showAllVoices ? all : all.filter(v => (v.lang || "").toLowerCase().startsWith("en"));
+  const list = filtered.length ? filtered : all;
   sel.innerHTML = `<option value="">Default Device Voice</option>`;
-  voices.forEach(v => {
+  list.forEach(v => {
     const opt = document.createElement("option");
     opt.value = v.name; opt.textContent = `${v.name} (${v.lang})`;
     if (v.name === state.ttsVoice) opt.selected = true;
@@ -673,12 +782,30 @@ if ("speechSynthesis" in window) {
   speechSynthesis.onvoiceschanged = populateVoices;
   populateVoices();
 }
-function speakText(text) {
+async function speakText(text) {
+  if (state.openaiTtsKey && state.openaiTtsKey.trim()) {
+    el("status").textContent = "Generating neural audio...";
+    try {
+      const res = await fetch("https://api.openai.com/v1/audio/speech", {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${state.openaiTtsKey.trim()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "tts-1", input: text.slice(0, 4000), voice: "onyx" })
+      });
+      if (!res.ok) throw new Error("OpenAI TTS failed");
+      const blob = await res.blob();
+      const audio = new Audio(URL.createObjectURL(blob));
+      audio.play();
+      el("status").textContent = "Ready";
+      return;
+    } catch (e) { el("status").textContent = "TTS fallback to device voice"; }
+  }
   if (!("speechSynthesis" in window)) return alert("Read-aloud not supported on this browser.");
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   const v = speechSynthesis.getVoices().find(x => x.name === state.ttsVoice);
   if (v) u.voice = v;
+  u.rate = state.ttsRate || 1.0;
+  u.pitch = state.ttsPitch || 1.0;
   speechSynthesis.speak(u);
 }
 
@@ -691,12 +818,10 @@ function renderChat() {
     div.className = `msg ${msg.role}`;
     if (msg.image) {
       const img = document.createElement("img");
-      img.src = msg.image; img.className = "chat-img";
-      div.appendChild(img);
+      img.src = msg.image; img.className = "chat-img"; div.appendChild(img);
     }
     const textNode = document.createElement("div");
-    textNode.textContent = msg.content;
-    div.appendChild(textNode);
+    textNode.textContent = msg.content; div.appendChild(textNode);
 
     const actions = document.createElement("div");
     actions.className = "msg-actions";
@@ -806,6 +931,7 @@ async function callOpenRouter() {
   if (!state.apiKey) return alert("Open ☰ → API / You tab and enter your OpenRouter API key first.");
   const c = activeChat();
   el("sendBtn").disabled = true;
+  document.body.classList.add("generating");
   el("status").textContent = `Generating (${c.model.split("/").pop()})...`;
 
   const apiMessages = [];
@@ -861,10 +987,11 @@ async function callOpenRouter() {
     el("status").textContent = `Error: ${err.message}`;
   } finally {
     el("sendBtn").disabled = false;
+    document.body.classList.remove("generating");
   }
 }
 
-// Send message
+// Events
 el("sendBtn").onclick = () => {
   let txt = el("prompt").value.trim();
   if (!txt && !pendingAttachment) return;
@@ -883,7 +1010,6 @@ el("sendBtn").onclick = () => {
   save(); renderChat(); callOpenRouter();
 };
 
-// Attachments
 el("attachBtn").onclick = () => el("attachInput").click();
 el("attachInput").onchange = e => {
   const file = e.target.files[0]; if (!file) return;
@@ -892,16 +1018,14 @@ el("attachInput").onchange = e => {
     r.onload = ev => {
       pendingAttachment = { type: "image", name: file.name, data: ev.target.result };
       el("attachThumb").src = ev.target.result; el("attachThumb").style.display = "block";
-      el("attachName").textContent = file.name;
-      el("attachPreview").classList.add("show");
+      el("attachName").textContent = file.name; el("attachPreview").classList.add("show");
     };
     r.readAsDataURL(file);
   } else {
     r.onload = ev => {
       pendingAttachment = { type: "text", name: file.name, data: ev.target.result };
       el("attachThumb").style.display = "none";
-      el("attachName").textContent = file.name;
-      el("attachPreview").classList.add("show");
+      el("attachName").textContent = file.name; el("attachPreview").classList.add("show");
     };
     r.readAsText(file);
   }
@@ -909,16 +1033,13 @@ el("attachInput").onchange = e => {
 };
 el("clearAttachBtn").onclick = () => { pendingAttachment = null; el("attachPreview").classList.remove("show"); };
 
-// Voice-to-Text (Mic)
+// Mic
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let recognition = null;
-let isRec = false;
+let recognition = null, isRec = false;
 el("micBtn").onclick = () => {
-  if (!SR) return alert("Voice-to-text is not supported on this browser.");
+  if (!SR) return alert("Voice-to-text not supported on this browser.");
   if (isRec && recognition) { recognition.stop(); return; }
-  recognition = new SR();
-  recognition.lang = "en-US";
-  recognition.interimResults = false;
+  recognition = new SR(); recognition.lang = "en-US"; recognition.interimResults = false;
   recognition.onstart = () => { isRec = true; el("micBtn").classList.add("recording"); };
   recognition.onend = () => { isRec = false; el("micBtn").classList.remove("recording"); };
   recognition.onresult = e => {
@@ -928,7 +1049,7 @@ el("micBtn").onclick = () => {
   recognition.start();
 };
 
-// Learn From Chat → Global Profile
+// Learn From Chat
 el("learnBtn").onclick = async () => {
   if (!state.apiKey) return alert("Enter your OpenRouter API key first.");
   const c = activeChat();
@@ -938,12 +1059,7 @@ el("learnBtn").onclick = async () => {
   try {
     const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
-      headers: {
-        "Authorization": `Bearer ${state.apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": window.location.origin,
-        "X-Title": "Chronicle AI"
-      },
+      headers: { "Authorization": `Bearer ${state.apiKey}`, "Content-Type": "application/json", "HTTP-Referer": window.location.origin, "X-Title": "Chronicle AI" },
       body: JSON.stringify({
         model: c.model,
         messages: [
@@ -954,18 +1070,16 @@ el("learnBtn").onclick = async () => {
     });
     const data = await res.json();
     const out = (data.choices?.[0]?.message?.content || "").trim();
-    if (!out || out.toUpperCase() === "NONE") {
-      el("status").textContent = "No new profile details found.";
-    } else {
+    if (!out || out.toUpperCase() === "NONE") el("status").textContent = "No new profile details found.";
+    else {
       state.globalProfile = (state.globalProfile ? state.globalProfile + "\n" : "") + out;
       el("globalProfile").value = state.globalProfile;
-      save(); updateContextMeter();
-      el("status").textContent = "Updated Global Profile!";
+      save(); updateContextMeter(); el("status").textContent = "Updated Global Profile!";
     }
   } catch (e) { el("status").textContent = "Learn failed: " + e.message; }
 };
 
-// Model modal & filters
+// Model modal controls
 el("toggleModelBarBtn").onclick = () => {
   state.hideModelBar = !state.hideModelBar; save();
   el("modelBar").classList.toggle("hidden", state.hideModelBar);
@@ -979,6 +1093,7 @@ el("modelTriggerBtn").onclick = () => {
 el("closeModelModalBtn").onclick = () => el("modelModalOverlay").classList.remove("open");
 el("modelModalOverlay").onclick = e => { if (e.target === el("modelModalOverlay")) el("modelModalOverlay").classList.remove("open"); };
 el("modelSearch").oninput = e => renderModelModal(e.target.value);
+el("sortSelect").onchange = e => { currentSort = e.target.value; renderModelModal(el("modelSearch").value); };
 document.querySelectorAll(".pill").forEach(p => {
   p.onclick = () => {
     document.querySelectorAll(".pill").forEach(x => x.classList.remove("active"));
@@ -1025,9 +1140,19 @@ el("bgDimSlider").oninput = e => { activeChat().theme.bgDim = Number(e.target.va
 
 el("apiKey").value = state.apiKey;
 el("apiKey").oninput = e => { state.apiKey = e.target.value.trim(); save(); };
+el("openaiTtsKey").value = state.openaiTtsKey;
+el("openaiTtsKey").oninput = e => { state.openaiTtsKey = e.target.value.trim(); save(); };
 el("suppressReasoning").checked = state.suppressReasoning;
 el("suppressReasoning").onchange = e => { state.suppressReasoning = e.target.checked; save(); };
 el("ttsVoiceSelect").onchange = e => { state.ttsVoice = e.target.value; save(); };
+el("showAllVoices").checked = !!state.showAllVoices;
+el("showAllVoices").onchange = e => { state.showAllVoices = e.target.checked; save(); populateVoices(); };
+el("ttsRateSlider").value = state.ttsRate;
+el("ttsRateVal").textContent = Number(state.ttsRate).toFixed(2);
+el("ttsRateSlider").oninput = e => { state.ttsRate = Number(e.target.value); el("ttsRateVal").textContent = state.ttsRate.toFixed(2); save(); };
+el("ttsPitchSlider").value = state.ttsPitch;
+el("ttsPitchVal").textContent = Number(state.ttsPitch).toFixed(2);
+el("ttsPitchSlider").oninput = e => { state.ttsPitch = Number(e.target.value); el("ttsPitchVal").textContent = state.ttsPitch.toFixed(2); save(); };
 el("globalProfile").value = state.globalProfile;
 el("globalProfile").oninput = e => { state.globalProfile = e.target.value; save(); updateContextMeter(); };
 el("defaultGreeting").value = state.defaultGreeting;
@@ -1058,7 +1183,7 @@ el("exportBtn").onclick = () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `chronicle-v4-backup-${new Date().toISOString().slice(0,10)}.json`;
+  a.download = `chronicle-v5-backup-${new Date().toISOString().slice(0,10)}.json`;
   a.click();
 };
 el("importInput").onchange = e => {
