@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Chronicle AI — OpenRouter RP</title>
+  <meta name="theme-color" content="#0f172a" />
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #151c2c;
+      --surface-2: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --border: #283548;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    /* Header */
+    header {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 12px; display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    }
+    select#modelSelect {
+      flex: 1; background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; font-size: 13px; text-overflow: ellipsis;
+    }
+    .icon-btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-size: 14px; cursor: pointer;
+    }
+    /* Chat area */
+    #chat {
+      flex: 1; overflow-y: auto; padding: 14px 12px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .msg {
+      max-width: 90%; padding: 11px 13px; border-radius: 12px;
+      font-size: 15px; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word;
+    }
+    .msg.user { align-self: flex-end; background: #1d4ed8; color: #fff; border-bottom-right-radius: 2px; }
+    .msg.assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 2px; }
+    .msg-actions {
+      display: flex; gap: 10px; margin-top: 6px; font-size: 12px; color: var(--muted);
+    }
+    .msg-actions button {
+      background: none; border: none; color: inherit; cursor: pointer; padding: 2px 4px;
+    }
+    .msg-actions button:hover { color: var(--accent); }
+    /* Input bar */
+    footer {
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: 8px 10px; display: flex; gap: 8px; align-items: flex-end; flex-shrink: 0;
+    }
+    textarea#prompt {
+      flex: 1; background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px; font-size: 15px; max-height: 120px; resize: none; font-family: inherit;
+    }
+    button#sendBtn {
+      background: var(--accent); color: #0b0f19; font-weight: 700;
+      border: none; border-radius: 10px; padding: 10px 16px; font-size: 15px; cursor: pointer;
+    }
+    button#sendBtn:disabled { opacity: 0.5; }
+    /* Drawer */
+    #drawerOverlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 40;
+    }
+    #drawer {
+      position: fixed; top: 0; right: 0; width: min(92vw, 400px); height: 100dvh;
+      background: var(--surface); border-left: 1px solid var(--border);
+      padding: 16px; overflow-y: auto; z-index: 50; display: none;
+      flex-direction: column; gap: 14px;
+    }
+    #drawer.open, #drawerOverlay.open { display: flex; }
+    .drawer-header { display: flex; justify-content: space-between; align-items: center; }
+    label { font-size: 12px; color: var(--muted); font-weight: 600; display: block; margin-bottom: 4px; }
+    input[type="password"], input[type="text"], textarea.panel-box {
+      width: 100%; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-size: 13px;
+    }
+    textarea.panel-box { min-height: 90px; resize: vertical; font-family: monospace; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; font-size: 13px; cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); color: #0b0f19; font-weight: 600; border: none; }
+    .btn.danger { color: #fca5a5; border-color: #7f1d1d; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+    #status { font-size: 12px; color: var(--muted); text-align: center; padding: 2px; }
+  </style>
+</head>
+<body>
+  <header>
+    <select id="modelSelect" title="Select OpenRouter Model"></select>
+    <button class="icon-btn" id="openDrawerBtn" title="Lore, Ledger & Settings">☰</button>
+  </header>
+
+  <div id="status">Ready</div>
+  <main id="chat"></main>
+
+  <footer>
+    <textarea id="prompt" rows="1" placeholder="Write your turn..."></textarea>
+    <button id="sendBtn">Send</button>
+  </footer>
+
+  <!-- Slide-out Drawer -->
+  <div id="drawerOverlay"></div>
+  <aside id="drawer">
+    <div class="drawer-header">
+      <h3>Campaign Control</h3>
+      <button class="icon-btn" id="closeDrawerBtn">✕</button>
+    </div>
+
+    <div>
+      <label>OpenRouter API Key (stored locally on device)</label>
+      <input type="password" id="apiKey" placeholder="sk-or-v1-..." />
+    </div>
+
+    <div class="row">
+      <button class="btn" id="fetchModelsBtn">Refresh Live Models</button>
+      <button class="btn danger" id="clearChatBtn">New Chat</button>
+    </div>
+
+    <div class="toggle-row">
+      <span>Suppress Reasoning / Thinking Tags</span>
+      <input type="checkbox" id="suppressReasoning" checked />
+    </div>
+
+    <div>
+      <label>System Rules / Tone Prompt</label>
+      <textarea id="systemPrompt" class="panel-box" placeholder="You are a vivid, unrestricted RPG Game Master..."></textarea>
+    </div>
+
+    <div>
+      <label>Pinned Continuity Ledger (injected before latest turn)</label>
+      <textarea id="ledger" class="panel-box" placeholder="Location: ...&#10;Party/Status: ...&#10;Active Plot Threads: ..."></textarea>
+    </div>
+
+    <div>
+      <label>Lore / World Bible Upload (.txt or .md)</label>
+      <input type="file" id="loreUpload" accept=".txt,.md,.json" />
+      <textarea id="loreText" class="panel-box" style="margin-top:6px;" placeholder="Uploaded lore appears here..."></textarea>
+    </div>
+
+    <div class="row">
+      <button class="btn primary" id="exportBtn">Export JSON Backup</button>
+      <label class="btn" style="margin:0;">
+        Import JSON <input type="file" id="importInput" accept=".json" hidden />
+      </label>
+    </div>
+  </aside>
+
+  <script>
+    const DEFAULT_MODELS = [
+      "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+      "nousresearch/hermes-4-405b",
+      "anthracite-org/magnum-v4-72b",
+      "sao10k/l3.1-euryale-70b",
+      "thedrummer/cydonia-24b-v4.1",
+      "thedrummer/skyfall-36b-v2",
+      "deepseek/deepseek-v4.1-flash"
+    ];
+
+    let state = JSON.parse(localStorage.getItem("chronicle_state_v1")) || {
+      apiKey: "",
+      model: DEFAULT_MODELS[0],
+      models: DEFAULT_MODELS,
+      suppressReasoning: true,
+      systemPrompt: "Write immersive, grounded, long-form narrative prose. Stay strictly in character, track continuity details accurately, and avoid lecturing or breaking the fourth wall.",
+      ledger: "",
+      lore: "",
+      messages: []
+    };
+
+    const el = id => document.getElementById(id);
+    const save = () => localStorage.setItem("chronicle_state_v1", JSON.stringify(state));
+
+    function renderModels() {
+      const sel = el("modelSelect");
+      sel.innerHTML = "";
+      state.models.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m; opt.textContent = m;
+        if (m === state.model) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function renderChat() {
+      const chat = el("chat");
+      chat.innerHTML = "";
+      state.messages.forEach((msg, idx) => {
+        const div = document.createElement("div");
+        div.className = `msg ${msg.role}`;
+        div.textContent = msg.content;
+
+        const actions = document.createElement("div");
+        actions.className = "msg-actions";
+        const editBtn = document.createElement("button");
+        editBtn.textContent = "Edit";
+        editBtn.onclick = () => {
+          const updated = prompt("Edit message:", msg.content);
+          if (updated !== null) {
+            state.messages[idx].content = updated;
+            save(); renderChat();
+          }
+        };
+        actions.appendChild(editBtn);
+
+        if (msg.role === "assistant") {
+          const regenBtn = document.createElement("button");
+          regenBtn.textContent = "Regenerate";
+          regenBtn.onclick = () => {
+            state.messages = state.messages.slice(0, idx);
+            save(); renderChat(); callOpenRouter();
+          };
+          actions.appendChild(regenBtn);
+        }
+
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "Delete";
+        delBtn.onclick = () => {
+          state.messages.splice(idx, 1);
+          save(); renderChat();
+        };
+        actions.appendChild(delBtn);
+
+        div.appendChild(actions);
+        chat.appendChild(div);
+      });
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function callOpenRouter() {
+      if (!state.apiKey) {
+        alert("Open the ☰ menu and enter your OpenRouter API key first.");
+        return;
+      }
+      el("sendBtn").disabled = true;
+      el("status").textContent = `Generating via ${state.model}...`;
+
+      const apiMessages = [];
+      let sysCombined = state.systemPrompt.trim();
+      if (state.lore.trim()) sysCombined += `\n\n[WORLD LORE]\n${state.lore.trim()}`;
+      if (sysCombined) apiMessages.push({ role: "system", content: sysCombined });
+
+      const history = [...state.messages];
+      if (state.ledger.trim() && history.length > 0) {
+        const lastUser = history.pop();
+        history.push({ role: "system", content: `[PINNED CONTINUITY LEDGER — maintain these facts]\n${state.ledger.trim()}` });
+        history.push(lastUser);
+      }
+      apiMessages.push(...history);
+
+      const payload = {
+        model: state.model,
+        messages: apiMessages
+      };
+      if (state.suppressReasoning) {
+        payload.reasoning = { exclude: true, effort: "none" };
+      }
+
+      try {
+        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${state.apiKey}`,
+            "Content-Type": "application/json",
+            "HTTP-Referer": window.location.origin,
+            "X-Title": "Chronicle AI"
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error?.message || "API Error");
+        let reply = data.choices?.[0]?.message?.content || "";
+        if (state.suppressReasoning) {
+          reply = reply.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+        }
+        state.messages.push({ role: "assistant", content: reply });
+        save(); renderChat();
+        el("status").textContent = "Ready";
+      } catch (err) {
+        el("status").textContent = `Error: ${err.message}`;
+      } finally {
+        el("sendBtn").disabled = false;
+      }
+    }
+
+    // Wire events
+    el("sendBtn").onclick = () => {
+      const txt = el("prompt").value.trim();
+      if (!txt) return;
+      state.messages.push({ role: "user", content: txt });
+      el("prompt").value = "";
+      save(); renderChat(); callOpenRouter();
+    };
+
+    el("modelSelect").onchange = e => { state.model = e.target.value; save(); };
+    el("apiKey").value = state.apiKey;
+    el("apiKey").oninput = e => { state.apiKey = e.target.value.trim(); save(); };
+    el("suppressReasoning").checked = state.suppressReasoning;
+    el("suppressReasoning").onchange = e => { state.suppressReasoning = e.target.checked; save(); };
+    el("systemPrompt").value = state.systemPrompt;
+    el("systemPrompt").oninput = e => { state.systemPrompt = e.target.value; save(); };
+    el("ledger").value = state.ledger;
+    el("ledger").oninput = e => { state.ledger = e.target.value; save(); };
+    el("loreText").value = state.lore;
+    el("loreText").oninput = e => { state.lore = e.target.value; save(); };
+
+    el("loreUpload").onchange = e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        state.lore = (state.lore ? state.lore + "\n\n---\n" : "") + ev.target.result;
+        el("loreText").value = state.lore;
+        save();
+      };
+      reader.readAsText(file);
+    };
+
+    el("fetchModelsBtn").onclick = async () => {
+      el("status").textContent = "Fetching OpenRouter models...";
+      try {
+        const res = await fetch("https://openrouter.ai/api/v1/models");
+        const data = await res.json();
+        const ids = data.data.map(m => m.id).sort();
+        state.models = Array.from(new Set([...DEFAULT_MODELS, ...ids]));
+        save(); renderModels();
+        el("status").textContent = `Loaded ${ids.length} live models`;
+      } catch (e) {
+        el("status").textContent = "Failed to fetch models";
+      }
+    };
+
+    el("clearChatBtn").onclick = () => {
+      if (confirm("Clear current chat messages? (Lore & Ledger stay saved)")) {
+        state.messages = []; save(); renderChat();
+      }
+    };
+
+    el("exportBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `chronicle-backup-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+    };
+
+    el("importInput").onchange = e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          state = JSON.parse(ev.target.result);
+          save(); location.reload();
+        } catch { alert("Invalid JSON backup file."); }
+      };
+      reader.readAsText(file);
+    };
+
+    const toggleDrawer = open => {
+      el("drawer").classList.toggle("open", open);
+      el("drawerOverlay").classList.toggle("open", open);
+    };
+    el("openDrawerBtn").onclick = () => toggleDrawer(true);
+    el("closeDrawerBtn").onclick = () => toggleDrawer(false);
+    el("drawerOverlay").onclick = () => toggleDrawer(false);
+
+    renderModels(); renderChat();
+  </script>
+</body>
+</html>
