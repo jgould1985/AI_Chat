@@ -74,9 +74,24 @@
     #attachPreview img { height: 34px; width: 34px; object-fit: cover; border-radius: 6px; }
     #attachName { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--accent); }
 
-    footer { background: var(--surface); backdrop-filter: blur(10px); border-top: 1px solid var(--border); padding: 8px; display: flex; gap: 6px; align-items: flex-end; flex-shrink: 0; }
-    textarea#prompt { flex: 1; min-width: 0; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; font-size: 15px; max-height: 120px; resize: none; font-family: inherit; }
-    button#sendBtn { background: var(--accent); color: #0b0f19; font-weight: 700; border: none; border-radius: 10px; padding: 9px 13px; font-size: 14px; cursor: pointer; flex-shrink: 0; font-family: inherit; }
+    /* Full-width auto-expanding Gemini-style composer */
+    footer {
+      background: var(--surface); backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      padding: 10px 10px 8px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+    }
+    textarea#prompt {
+      width: 100%; min-height: 44px; max-height: 36dvh;
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px 12px; font-size: 15px; line-height: 1.45;
+      resize: none; overflow-y: auto; font-family: inherit;
+    }
+    .footer-actions {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .footer-right { display: flex; align-items: center; gap: 6px; }
+    button#sendBtn { background: var(--accent); color: #0b0f19; font-weight: 700; border: none; border-radius: 10px; padding: 9px 15px; font-size: 14px; cursor: pointer; flex-shrink: 0; font-family: inherit; }
     button#sendBtn.stop { background: #ef4444; color: #fff; }
 
     #modelModalOverlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.74); z-index: 60; align-items: flex-end; justify-content: center; }
@@ -161,11 +176,15 @@
   </div>
 
   <footer>
-    <button class="icon-btn" id="attachBtn" title="Attach image or file">+</button>
-    <input type="file" id="attachInput" accept="image/*,.txt,.md,.json" hidden />
     <textarea id="prompt" rows="1" placeholder="Write your turn..."></textarea>
-    <button class="icon-btn" id="micBtn" title="Voice-to-text">🎤</button>
-    <button id="sendBtn">Send</button>
+    <div class="footer-actions">
+      <button class="icon-btn" id="attachBtn" title="Attach image or file">+</button>
+      <input type="file" id="attachInput" accept="image/*,.txt,.md,.json" hidden />
+      <div class="footer-right">
+        <button class="icon-btn" id="micBtn" title="Voice-to-text">🎤</button>
+        <button id="sendBtn">Send</button>
+      </div>
+    </div>
   </footer>
 
   <!-- Model Modal -->
@@ -429,7 +448,7 @@ function makeChat(title = "New Campaign", greeting = "") {
   };
 }
 
-let raw = localStorage.getItem("chronicle_state_v6_3") || localStorage.getItem("chronicle_state_v6_2") || localStorage.getItem("chronicle_state_v6_1") || localStorage.getItem("chronicle_state_v6") || localStorage.getItem("chronicle_state_v5") || localStorage.getItem("chronicle_state_v4");
+let raw = localStorage.getItem("chronicle_state_v6_4") || localStorage.getItem("chronicle_state_v6_3") || localStorage.getItem("chronicle_state_v6_2") || localStorage.getItem("chronicle_state_v6_1") || localStorage.getItem("chronicle_state_v6") || localStorage.getItem("chronicle_state_v5") || localStorage.getItem("chronicle_state_v4");
 let state = raw ? JSON.parse(raw) : {
   apiKey: "", elevenKey: "", elevenVoiceId: "", elevenVoices: [],
   models: DEFAULT_MODELS, modelMeta: {}, favorites: [DEFAULT_MODELS[0]],
@@ -460,7 +479,6 @@ if (state.repetitionPenalty === undefined) state.repetitionPenalty = 1.05;
 if (state.autoUpdateLedger === undefined) state.autoUpdateLedger = true;
 if (!state.activeChatId && state.chats.length) state.activeChatId = state.chats[0].id;
 
-// Per-chat docs migration from v6.2 global state.docs
 state.chats.forEach(c => { if (!Array.isArray(c.docs)) c.docs = []; });
 if (Array.isArray(state.docs) && state.docs.length) {
   const target = state.chats.find(c => c.id === state.activeChatId) || state.chats[0];
@@ -471,10 +489,17 @@ if (Array.isArray(state.docs) && state.docs.length) {
 let pendingAttachment = null, currentFilter = "all", currentSort = "alpha", animId = null, abortCtrl = null;
 const el = id => document.getElementById(id);
 const save = () => {
-  try { localStorage.setItem("chronicle_state_v6_3", JSON.stringify(state)); }
+  try { localStorage.setItem("chronicle_state_v6_4", JSON.stringify(state)); }
   catch { el("status").textContent = "Storage full (try smaller bg image)"; }
 };
 const activeChat = () => state.chats.find(c => c.id === state.activeChatId) || state.chats[0];
+
+function autoGrowPrompt() {
+  const p = el("prompt");
+  p.style.height = "auto";
+  p.style.height = Math.min(p.scrollHeight, window.innerHeight * 0.36) + "px";
+}
+el("prompt").addEventListener("input", autoGrowPrompt);
 
 function startCanvasFX(mode) {
   if (animId) cancelAnimationFrame(animId);
@@ -725,7 +750,6 @@ function renderChatsList() {
   });
 }
 
-// Per-chat isolated Docs List with non-truncated token badge
 function renderDocsList() {
   const list = el("docList"), docs = activeChat().docs; list.innerHTML = "";
   if (!docs.length) { list.innerHTML = `<div style="font-size:12px;color:var(--muted);">No lore docs uploaded for this chat yet.</div>`; return; }
@@ -907,7 +931,8 @@ el("sendBtn").onclick = () => {
   if (pendingAttachment?.type === "image") msg.image = pendingAttachment.data;
   else if (pendingAttachment?.type === "text") msg.content = `[ATTACHED: ${pendingAttachment.name}]\n${pendingAttachment.data}\n\n${txt}`.trim();
   activeChat().messages.push(msg);
-  el("prompt").value = ""; pendingAttachment = null; el("attachPreview").classList.remove("show");
+  el("prompt").value = ""; autoGrowPrompt();
+  pendingAttachment = null; el("attachPreview").classList.remove("show");
   save(); renderChat(); callOpenRouter(null);
 };
 
@@ -934,7 +959,7 @@ el("micBtn").onclick = () => {
   recognition = new SR(); recognition.lang = "en-US"; recognition.interimResults = false;
   recognition.onstart = () => { isRec = true; el("micBtn").classList.add("recording"); };
   recognition.onend = () => { isRec = false; el("micBtn").classList.remove("recording"); };
-  recognition.onresult = e => { const t = e.results[0][0].transcript; el("prompt").value = (el("prompt").value ? el("prompt").value + " " : "") + t; };
+  recognition.onresult = e => { const t = e.results[0][0].transcript; el("prompt").value = (el("prompt").value ? el("prompt").value + " " : "") + t; autoGrowPrompt(); };
   recognition.start();
 };
 
@@ -1041,7 +1066,7 @@ el("fetchModelsBtn").onclick = async () => {
 el("exportBtn").onclick = () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-  a.download = `chronicle-v6.3-backup-${new Date().toISOString().slice(0,10)}.json`; a.click();
+  a.download = `chronicle-v6.4-backup-${new Date().toISOString().slice(0,10)}.json`; a.click();
 };
 el("importInput").onchange = e => {
   const file = e.target.files[0]; if (!file) return;
