@@ -42,7 +42,7 @@
     @keyframes genPulse { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.42; } }
 
     header, #modelBar, #ctxWrap, #status, #chat, #attachPreview, footer { position: relative; z-index: 5; }
-    header { background: var(--surface); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); padding: 8px 10px; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    header { background: var(--surface); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); padding: 8px 10px; display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     #chatTitleDisplay { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .icon-btn { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px; cursor: pointer; flex-shrink: 0; font-family: inherit; }
     .icon-btn.active { border-color: var(--accent); color: var(--accent); }
@@ -74,22 +74,9 @@
     #attachPreview img { height: 34px; width: 34px; object-fit: cover; border-radius: 6px; }
     #attachName { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--accent); }
 
-    /* Full-width auto-expanding Gemini-style composer */
-    footer {
-      background: var(--surface); backdrop-filter: blur(10px);
-      border-top: 1px solid var(--border);
-      padding: 10px 10px 8px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
-    }
-    textarea#prompt {
-      width: 100%; min-height: 44px; max-height: 36dvh;
-      background: var(--surface-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 14px;
-      padding: 10px 12px; font-size: 15px; line-height: 1.45;
-      resize: none; overflow-y: auto; font-family: inherit;
-    }
-    .footer-actions {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    }
+    footer { background: var(--surface); backdrop-filter: blur(10px); border-top: 1px solid var(--border); padding: 10px 10px 8px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+    textarea#prompt { width: 100%; min-height: 44px; max-height: 36dvh; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; font-size: 15px; line-height: 1.45; resize: none; overflow-y: auto; font-family: inherit; }
+    .footer-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .footer-right { display: flex; align-items: center; gap: 6px; }
     button#sendBtn { background: var(--accent); color: #0b0f19; font-weight: 700; border: none; border-radius: 10px; padding: 9px 15px; font-size: 14px; cursor: pointer; flex-shrink: 0; font-family: inherit; }
     button#sendBtn.stop { background: #ef4444; color: #fff; }
@@ -142,6 +129,8 @@
 </head>
 <body>
 
+  <audio id="bgAudio" loop preload="auto"></audio>
+
   <div id="bgLayer"></div>
   <div id="bgDimmer"></div>
   <div id="bgGradient"></div>
@@ -150,6 +139,7 @@
 
   <header>
     <div id="chatTitleDisplay">Default Campaign</div>
+    <button class="icon-btn" id="musicToggleBtn" title="Play/Pause Background Music">♪</button>
     <button class="icon-btn" id="toggleModelBarBtn" title="Show/Hide Model Bar">Model ▾</button>
     <button class="icon-btn" id="openDrawerBtn" title="Menu">☰</button>
   </header>
@@ -312,6 +302,30 @@
         <label>Static Image Dimmer (<span id="bgDimVal">60</span>%)</label>
         <input type="range" id="bgDimSlider" min="0" max="95" value="60" />
       </div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:4px 0;" />
+      <label style="color:var(--accent);">Background Music (Saved per chat in IndexedDB)</label>
+      <div>
+        <label>Upload Audio File (.mp3, .wav, .ogg, .m4a)</label>
+        <input type="file" id="musicUpload" accept="audio/*" />
+        <div id="musicTrackLabel" style="font-size:11px; color:var(--muted); margin-top:4px;">No track saved for this chat.</div>
+      </div>
+      <div>
+        <label>Or Direct Audio Stream URL</label>
+        <input type="text" id="musicUrl" placeholder="https://.../track.mp3 (optional)" />
+      </div>
+      <div>
+        <label>Music Volume (<span id="musicVolVal">35</span>%)</label>
+        <input type="range" id="musicVolSlider" min="0" max="100" value="35" />
+      </div>
+      <div class="toggle-row">
+        <span>Loop track continuously</span>
+        <input type="checkbox" id="musicLoop" checked />
+      </div>
+      <div class="row">
+        <button class="btn primary" id="musicPlayDrawerBtn" style="flex:1;">▶ Play / Pause</button>
+        <button class="btn danger" id="clearMusicBtn">Remove Track</button>
+      </div>
     </div>
 
     <div id="settingsTab" class="tab-pane">
@@ -414,6 +428,51 @@
 <script>
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 
+// --- IndexedDB Helper for Persistent Per-Chat Audio ---
+const AUDIO_DB_NAME = "chronicle_audio_db";
+const AUDIO_STORE = "tracks";
+let currentAudioObjUrl = null;
+
+function openAudioDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(AUDIO_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(AUDIO_STORE)) {
+        req.result.createObjectStore(AUDIO_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function saveTrackBlob(chatId, blob, name) {
+  const db = await openAudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(AUDIO_STORE, "readwrite");
+    tx.objectStore(AUDIO_STORE).put({ blob, name }, chatId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function getTrackBlob(chatId) {
+  const db = await openAudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(AUDIO_STORE, "readonly");
+    const req = tx.objectStore(AUDIO_STORE).get(chatId);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function deleteTrackBlob(chatId) {
+  const db = await openAudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(AUDIO_STORE, "readwrite");
+    tx.objectStore(AUDIO_STORE).delete(chatId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 const DEFAULT_MODELS = [
   "cognitivecomputations/dolphin-mistral-24b-venice-edition",
   "nousresearch/hermes-4-405b",
@@ -444,11 +503,11 @@ function makeChat(title = "New Campaign", greeting = "") {
     title, model: DEFAULT_MODELS[0], useGlobalProfile: true,
     systemPrompt: "Write immersive, grounded, long-form narrative prose. Stay strictly in character, track continuity details accurately, and avoid lecturing or breaking the fourth wall.",
     ledger: "", messages, docs: [],
-    theme: { preset: "midnight", bgMode: "nebula", accent: "#38bdf8", userBubble: "#1d4ed8", bgImage: "", bgDim: 60, fontSize: 15 }
+    theme: { preset: "midnight", bgMode: "nebula", accent: "#38bdf8", userBubble: "#1d4ed8", bgImage: "", bgDim: 60, fontSize: 15, musicUrl: "", musicVol: 35, musicLoop: true, musicName: "" }
   };
 }
 
-let raw = localStorage.getItem("chronicle_state_v6_4") || localStorage.getItem("chronicle_state_v6_3") || localStorage.getItem("chronicle_state_v6_2") || localStorage.getItem("chronicle_state_v6_1") || localStorage.getItem("chronicle_state_v6") || localStorage.getItem("chronicle_state_v5") || localStorage.getItem("chronicle_state_v4");
+let raw = localStorage.getItem("chronicle_state_v6_5") || localStorage.getItem("chronicle_state_v6_4") || localStorage.getItem("chronicle_state_v6_3") || localStorage.getItem("chronicle_state_v6_2") || localStorage.getItem("chronicle_state_v6_1") || localStorage.getItem("chronicle_state_v6") || localStorage.getItem("chronicle_state_v5") || localStorage.getItem("chronicle_state_v4");
 let state = raw ? JSON.parse(raw) : {
   apiKey: "", elevenKey: "", elevenVoiceId: "", elevenVoices: [],
   models: DEFAULT_MODELS, modelMeta: {}, favorites: [DEFAULT_MODELS[0]],
@@ -479,7 +538,14 @@ if (state.repetitionPenalty === undefined) state.repetitionPenalty = 1.05;
 if (state.autoUpdateLedger === undefined) state.autoUpdateLedger = true;
 if (!state.activeChatId && state.chats.length) state.activeChatId = state.chats[0].id;
 
-state.chats.forEach(c => { if (!Array.isArray(c.docs)) c.docs = []; });
+state.chats.forEach(c => {
+  if (!Array.isArray(c.docs)) c.docs = [];
+  if (!c.theme) c.theme = {};
+  if (c.theme.musicVol === undefined) c.theme.musicVol = 35;
+  if (c.theme.musicLoop === undefined) c.theme.musicLoop = true;
+  if (c.theme.musicUrl === undefined) c.theme.musicUrl = "";
+  if (c.theme.musicName === undefined) c.theme.musicName = "";
+});
 if (Array.isArray(state.docs) && state.docs.length) {
   const target = state.chats.find(c => c.id === state.activeChatId) || state.chats[0];
   target.docs.push(...state.docs);
@@ -489,10 +555,115 @@ if (Array.isArray(state.docs) && state.docs.length) {
 let pendingAttachment = null, currentFilter = "all", currentSort = "alpha", animId = null, abortCtrl = null;
 const el = id => document.getElementById(id);
 const save = () => {
-  try { localStorage.setItem("chronicle_state_v6_4", JSON.stringify(state)); }
+  try { localStorage.setItem("chronicle_state_v6_5", JSON.stringify(state)); }
   catch { el("status").textContent = "Storage full (try smaller bg image)"; }
 };
 const activeChat = () => state.chats.find(c => c.id === state.activeChatId) || state.chats[0];
+
+// --- Audio Engine Sync ---
+function updateMusicButtons(isPlaying) {
+  el("musicToggleBtn").classList.toggle("active", isPlaying);
+  el("musicToggleBtn").textContent = isPlaying ? "♪ ▮▮" : "♪";
+  el("musicPlayDrawerBtn").textContent = isPlaying ? "❚❚ Pause Track" : "▶ Play Track";
+}
+
+async function syncChatMusic(autoSwitchPlay = false) {
+  const c = activeChat(), t = c.theme || {}, audio = el("bgAudio");
+  const wasPlaying = !audio.paused && !audio.ended;
+  audio.pause();
+  if (currentAudioObjUrl) { URL.revokeObjectURL(currentAudioObjUrl); currentAudioObjUrl = null; }
+  audio.volume = (t.musicVol ?? 35) / 100;
+  audio.loop = t.musicLoop !== false;
+
+  el("musicVolSlider").value = t.musicVol ?? 35;
+  el("musicVolVal").textContent = t.musicVol ?? 35;
+  el("musicLoop").checked = t.musicLoop !== false;
+  el("musicUrl").value = t.musicUrl || "";
+
+  let src = "";
+  try {
+    const rec = await getTrackBlob(c.id);
+    if (rec && rec.blob) {
+      currentAudioObjUrl = URL.createObjectURL(rec.blob);
+      src = currentAudioObjUrl;
+      el("musicTrackLabel").textContent = `Saved locally: ${rec.name || "audio file"}`;
+    } else if (t.musicUrl && t.musicUrl.trim()) {
+      src = t.musicUrl.trim();
+      el("musicTrackLabel").textContent = `Stream URL active`;
+    } else {
+      el("musicTrackLabel").textContent = "No track saved for this chat.";
+    }
+  } catch {
+    if (t.musicUrl && t.musicUrl.trim()) { src = t.musicUrl.trim(); el("musicTrackLabel").textContent = "Stream URL active"; }
+  }
+
+  audio.src = src;
+  updateMusicButtons(false);
+  if (autoSwitchPlay && wasPlaying && src) {
+    audio.play().then(() => updateMusicButtons(true)).catch(() => updateMusicButtons(false));
+  }
+}
+
+function toggleMusicPlayback() {
+  const audio = el("bgAudio");
+  if (!audio.src || audio.src === window.location.href) {
+    el("status").textContent = "Upload an MP3 or add a URL in Look → Background Music";
+    return;
+  }
+  if (audio.paused) {
+    audio.play().then(() => updateMusicButtons(true)).catch(err => {
+      el("status").textContent = "Audio play blocked or invalid source";
+      updateMusicButtons(false);
+    });
+  } else {
+    audio.pause();
+    updateMusicButtons(false);
+  }
+}
+
+el("bgAudio").onended = () => updateMusicButtons(false);
+el("musicToggleBtn").onclick = toggleMusicPlayback;
+el("musicPlayDrawerBtn").onclick = toggleMusicPlayback;
+el("musicVolSlider").oninput = e => {
+  const v = Number(e.target.value);
+  activeChat().theme.musicVol = v;
+  el("musicVolVal").textContent = v;
+  el("bgAudio").volume = v / 100;
+  save();
+};
+el("musicLoop").onchange = e => {
+  activeChat().theme.musicLoop = e.target.checked;
+  el("bgAudio").loop = e.target.checked;
+  save();
+};
+el("musicUrl").onchange = async e => {
+  const url = e.target.value.trim();
+  activeChat().theme.musicUrl = url;
+  save();
+  await syncChatMusic(false);
+};
+el("musicUpload").onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    await saveTrackBlob(activeChat().id, file, file.name);
+    activeChat().theme.musicName = file.name;
+    activeChat().theme.musicUrl = "";
+    save();
+    await syncChatMusic(false);
+    el("status").textContent = `Saved track: ${file.name}`;
+  } catch {
+    el("status").textContent = "Failed to save audio in IndexedDB";
+  }
+  e.target.value = "";
+};
+el("clearMusicBtn").onclick = async () => {
+  await deleteTrackBlob(activeChat().id).catch(() => {});
+  activeChat().theme.musicUrl = "";
+  activeChat().theme.musicName = "";
+  save();
+  await syncChatMusic(false);
+  el("status").textContent = "Removed background track";
+};
 
 function autoGrowPrompt() {
   const p = el("prompt");
@@ -738,13 +909,18 @@ function renderChatsList() {
   state.chats.forEach(c => {
     const card = document.createElement("div"); card.className = "card" + (c.id === state.activeChatId ? " active" : "");
     const title = document.createElement("div"); title.className = "card-title"; title.textContent = c.title;
-    title.onclick = () => { state.activeChatId = c.id; save(); loadActiveChatUI(); toggleDrawer(false); };
+    title.onclick = () => { state.activeChatId = c.id; save(); loadActiveChatUI(true); toggleDrawer(false); };
     const ren = document.createElement("button"); ren.className = "btn"; ren.textContent = "✎";
-    ren.onclick = () => { const n = prompt("Rename chat:", c.title); if (n && n.trim()) { c.title = n.trim(); save(); loadActiveChatUI(); } };
+    ren.onclick = () => { const n = prompt("Rename chat:", c.title); if (n && n.trim()) { c.title = n.trim(); save(); loadActiveChatUI(false); } };
     const del = document.createElement("button"); del.className = "btn danger"; del.textContent = "✕";
-    del.onclick = () => {
+    del.onclick = async () => {
       if (state.chats.length === 1) return alert("Keep at least one chat.");
-      if (confirm(`Delete "${c.title}"?`)) { state.chats = state.chats.filter(x => x.id !== c.id); if (state.activeChatId === c.id) state.activeChatId = state.chats[0].id; save(); loadActiveChatUI(); }
+      if (confirm(`Delete "${c.title}"?`)) {
+        await deleteTrackBlob(c.id).catch(() => {});
+        state.chats = state.chats.filter(x => x.id !== c.id);
+        if (state.activeChatId === c.id) state.activeChatId = state.chats[0].id;
+        save(); loadActiveChatUI(true);
+      }
     };
     card.append(title, ren, del); list.appendChild(card);
   });
@@ -774,7 +950,7 @@ function syncSamplingUI() {
   el("repPenSlider").value = state.repetitionPenalty; el("repPenVal").textContent = Number(state.repetitionPenalty).toFixed(2);
 }
 
-function loadActiveChatUI() {
+function loadActiveChatUI(switchedChat = false) {
   const c = activeChat();
   el("chatTitleDisplay").textContent = c.title;
   el("useGlobalProfile").checked = c.useGlobalProfile !== false;
@@ -784,6 +960,7 @@ function loadActiveChatUI() {
   el("modelBar").classList.toggle("hidden", !!state.hideModelBar);
   el("toggleModelBarBtn").classList.toggle("active", !state.hideModelBar);
   syncSamplingUI(); updateModelTrigger(); renderChatsList(); renderDocsList(); renderElevenVoices(); applyTheme(); renderChat();
+  syncChatMusic(switchedChat);
 }
 
 async function refreshContinuityLedger(manual = false) {
@@ -1015,7 +1192,7 @@ el("modelSearch").oninput = e => renderModelModal(e.target.value);
 el("sortSelect").onchange = e => { currentSort = e.target.value; renderModelModal(el("modelSearch").value); };
 document.querySelectorAll(".pill").forEach(p => { p.onclick = () => { document.querySelectorAll(".pill").forEach(x => x.classList.remove("active")); p.classList.add("active"); currentFilter = p.dataset.filter; renderModelModal(el("modelSearch").value); }; });
 
-el("newChatBtn").onclick = () => { const name = prompt("Campaign / Chat name:", `Campaign ${state.chats.length + 1}`); if (!name) return; const nc = makeChat(name.trim(), state.defaultGreeting); state.chats.unshift(nc); state.activeChatId = nc.id; save(); loadActiveChatUI(); };
+el("newChatBtn").onclick = () => { const name = prompt("Campaign / Chat name:", `Campaign ${state.chats.length + 1}`); if (!name) return; const nc = makeChat(name.trim(), state.defaultGreeting); state.chats.unshift(nc); state.activeChatId = nc.id; save(); loadActiveChatUI(true); };
 el("useGlobalProfile").onchange = e => { activeChat().useGlobalProfile = e.target.checked; save(); updateContextMeter(); };
 el("autoUpdateLedger").onchange = e => { state.autoUpdateLedger = e.target.checked; save(); };
 el("updateLedgerNowBtn").onclick = () => refreshContinuityLedger(true);
@@ -1066,7 +1243,7 @@ el("fetchModelsBtn").onclick = async () => {
 el("exportBtn").onclick = () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-  a.download = `chronicle-v6.4-backup-${new Date().toISOString().slice(0,10)}.json`; a.click();
+  a.download = `chronicle-v6.5-backup-${new Date().toISOString().slice(0,10)}.json`; a.click();
 };
 el("importInput").onchange = e => {
   const file = e.target.files[0]; if (!file) return;
@@ -1079,7 +1256,7 @@ const toggleDrawer = open => { el("drawer").classList.toggle("open", open); el("
 el("openDrawerBtn").onclick = () => toggleDrawer(true); el("closeDrawerBtn").onclick = () => toggleDrawer(false); el("drawerOverlay").onclick = () => toggleDrawer(false);
 document.querySelectorAll(".tab-btn").forEach(btn => { btn.onclick = () => { document.querySelectorAll(".tab-btn, .tab-pane").forEach(x => x.classList.remove("active")); btn.classList.add("active"); el(btn.dataset.tab).classList.add("active"); }; });
 
-loadActiveChatUI();
+loadActiveChatUI(false);
 </script>
 </body>
 </html>
